@@ -1,8 +1,8 @@
 # cbpasskeys
 
-WebAuthn passkeys for ColdBox: let people register a passkey and sign in with it, no password. It runs on Lucee and Adobe ColdFusion and uses only JDK crypto (`java.security`), with no third-party jars.
+WebAuthn passkeys for ColdBox: let people register a passkey and sign in with it, no password. It runs on Lucee, Adobe ColdFusion and BoxLang and uses only JDK crypto (`java.security`), with no third-party jars.
 
-It's the CFML sibling of [bx-passkeys](https://github.com/robertz/bx-passkeys) for BoxLang, with the same checks and the same API.
+It's the CFML sibling of [bx-passkeys](https://github.com/robertz/bx-passkeys), with the same checks and the same API. For a BoxLang-only app without ColdBox, bx-passkeys is the native choice.
 
 - Attestation `"none"`: it trusts the key the authenticator hands over and doesn't check where the authenticator came from. That's what nearly every site wants.
 - ES256 (P-256), Ed25519 and RS256: the three algorithms browsers actually use.
@@ -15,10 +15,10 @@ It's the CFML sibling of [bx-passkeys](https://github.com/robertz/bx-passkeys) f
 ## Requirements
 
 - ColdBox 7+
-- Lucee 6+ or Adobe ColdFusion 2023+
+- Lucee 6+, Adobe ColdFusion 2023+, or BoxLang 1+ with `bx-compat-cfml`
 - Java 17+ (Ed25519 needs 15+)
 
-Tested on Lucee 6.2 and Adobe ColdFusion 2023 (update 26) on Java 21, against Derby and MySQL 8.4.
+Tested on Lucee 6.2, Adobe ColdFusion 2023 (update 26) and BoxLang 1.20 (with `bx-compat-cfml`) on Java 21, against Derby and MySQL 8.4.
 
 ## Install
 
@@ -242,6 +242,7 @@ The module doesn't do attestation verification, authenticator metadata (MDS) or 
 - **Adobe CF's `?:` treats `0` and `false` as missing.** The module doesn't rely on `?:` where either can occur, so a user id of `0` works. Watch for it in your own code.
 - **`updateUsage` relies on the driver's update count.** Adobe CF reports 1 for an UPDATE that matched no rows through a generic JDBC driver on Derby, which would let the counter race through. MySQL Connector/J on Adobe CF, and every driver tried on Lucee, report it correctly. On another driver, check that `updateUsage` returns `false` for a counter that doesn't move forward.
 - **Adobe CF and Java modules.** Adobe CF calls Java methods through the runtime class, which Java 17+ doesn't open for the JDK's key classes, so the module calls key methods through their public interfaces. No JVM flags are needed.
+- **BoxLang needs `bx-compat-cfml`.** The module is written in CFML, so install it with `box install bx-compat-cfml`. The harness server file installs it on first start.
 
 ## Development
 
@@ -259,7 +260,7 @@ bash scripts/test.sh
 
 Or one engine: `bash scripts/test.sh lucee@6`.
 
-GitHub Actions runs the same script on Lucee 6 and Adobe CF 2023 for every push to `main` and every pull request (`.github/workflows/ci.yml`).
+GitHub Actions runs the same script on Lucee 6, Adobe CF 2023 and BoxLang 1 for every push to `main` and every pull request (`.github/workflows/ci.yml`).
 
 For line coverage of the module's code, run:
 

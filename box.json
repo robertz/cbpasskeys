@@ -3,7 +3,7 @@
     "version":"0.2.0",
     "author":"Robert Zehnder",
     "slug":"cbpasskeys",
-    "shortDescription":"WebAuthn passkeys for ColdBox on Lucee and Adobe ColdFusion: registration and sign-in with JDK crypto only, attestation none.",
+    "shortDescription":"WebAuthn passkeys for ColdBox on Lucee, Adobe ColdFusion and BoxLang: registration and sign-in with JDK crypto only, attestation none.",
     "type":"modules",
     "keywords":[
         "coldbox",
@@ -25,6 +25,10 @@
         {
             "type":"adobe",
             "version":">=2023.0.0"
+        },
+        {
+            "type":"boxlang",
+            "version":">=1.0.0"
         }
     ],
     "private":false,

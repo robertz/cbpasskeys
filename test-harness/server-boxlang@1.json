@@ -1,0 +1,23 @@
+{
+    "name":"cbpasskeys-boxlang1",
+    "app":{
+        "cfengine":"boxlang@1",
+        "libDirs":"lib",
+        "serverHomeDirectory":".engine/boxlang1"
+    },
+    "web":{
+        "http":{
+            "port":60603
+        },
+        "rewrites":{
+            "enable":false
+        }
+    },
+    "JVM":{
+        "javaVersion":"openjdk21_jre"
+    },
+    "openBrowser":false,
+    "scripts":{
+        "onServerInitialInstall":"install bx-compat-cfml --noSave"
+    }
+}

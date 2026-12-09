@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [ "lucee@6", "adobe@2023" ]
+        engine: [ "lucee@6", "adobe@2023", "boxlang@1" ]
 
     steps:
       - name: Checkout
