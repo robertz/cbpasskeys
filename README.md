@@ -7,6 +7,7 @@ It's the CFML sibling of [bx-passkeys](https://github.com/robertz/bx-passkeys) f
 - Attestation `"none"`: it trusts the key the authenticator hands over and doesn't check where the authenticator came from. That's what nearly every site wants.
 - ES256 (P-256), Ed25519 and RS256: the three algorithms browsers actually use.
 - It reads the new key from the COSE key inside the authenticator data, and checks the browser's `getPublicKey()` (SPKI) copy against it when one is sent. A small CBOR decoder is built in.
+- It reports whether a passkey is backup eligible and backed up (synced), so you can tell a synced passkey from a device-bound one.
 - Each challenge is kept in the session. It works once and expires after `challengeSeconds`.
 - Passkeys live in a **credential store** you choose. A table-backed store and an in-memory store come with the module.
 - No routes or handlers of its own: you call four methods from your handlers.
@@ -151,7 +152,7 @@ component {
 
 `user.id` is your app's id for the user, sent to the authenticator as UTF-8 bytes (at most 64). Don't put names or emails in it.
 
-`verify()` returns `{ userId, credentialId, userVerified, signCount, credential }`. Call `sessionRotate()` before you sign the user in, so a session id someone learned before sign-in is useless after it.
+`register()` returns the stored credential plus `backupEligible` and `backedUp`. `verify()` returns `{ userId, credentialId, userVerified, backupEligible, backedUp, signCount, credential }`. Call `sessionRotate()` before you sign the user in, so a session id someone learned before sign-in is useless after it.
 
 Protect these routes from CSRF the way you protect your other POST routes, with [cbcsrf](https://forgebox.io/view/cbcsrf) for example.
 
@@ -216,7 +217,7 @@ On **registration**:
 
 - The challenge is the one in the session, for registration, still in date, and for the same user. Taking it is locked per session, so one challenge can't be used twice at once.
 - `clientDataJSON` has type `webauthn.create`, an allowed origin, and isn't from a cross-origin frame.
-- `authenticatorData` carries the SHA-256 of the rpId, the user-present flag (and the user-verified flag when that's required), and attested credential data.
+- `authenticatorData` carries the SHA-256 of the rpId, the user-present flag (and the user-verified flag when that's required), backup flags that make sense together (backed up only if backup eligible), and attested credential data.
 - The credential id matches the one in `authenticatorData` and is at most 1023 bytes. It's stored in canonical base64url, whatever padding the browser sent.
 - `authenticatorData` carries the COSE key, which is one of the accepted algorithms and can be read. When the browser also sends an SPKI key, it must be the same key.
 - The user is still under `maxPerUser`.
@@ -230,9 +231,9 @@ On **sign-in**, the same challenge, origin, rpId and flag checks apply, plus:
 - The signature over `authenticatorData ‖ SHA-256(clientDataJSON)` verifies.
 - The signature counter moves forward, unless it's 0 and always has been (most passkeys always send 0). A counter that stays put, goes backwards or drops to 0 suggests a cloned key. The store saves the new counter only if it's still ahead, so two sign-ins racing with one counter can't both succeed.
 
-Every refusal throws `Passkeys.Invalid` with a message you can show the user. A bad setting throws `Passkeys.Configuration`.
+Every refusal throws `Passkeys.Invalid` with a message you can show the user. A bad setting throws `Passkeys.Configuration` when the RelyingParty is built: an empty `rpId`, an unsupported algorithm, an origin that isn't `scheme://host[:port]`, or a `userVerification` or `residentKey` other than `required`, `preferred` or `discouraged`.
 
-The module doesn't do attestation verification, authenticator metadata (MDS) or any extensions.
+The module doesn't do attestation verification, authenticator metadata (MDS) or any extensions. The table doesn't store the backup-eligible flag, so a passkey whose flag changes between registration and sign-in isn't flagged.
 
 ## Engine notes
 
@@ -249,13 +250,15 @@ The test harness is a small ColdBox app in `test-harness/` with a CommandBox ser
 cd test-harness && box install
 ```
 
-Put an Apache Derby 10.15+ embedded jar at `test-harness/lib/derby.jar` (the table-store specs use an in-memory Derby database). Then run every engine:
+The table-store specs use an in-memory Derby database. If `test-harness/lib/derby.jar` isn't there, `scripts/test.sh` downloads Derby 10.17 from Maven Central (`scripts/fetch-derby.sh`). Run every engine:
 
 ```bash
 bash scripts/test.sh
 ```
 
 Or one engine: `bash scripts/test.sh lucee@6`.
+
+GitHub Actions runs the same script on Lucee 6 and Adobe CF 2023 for every push to `main` and every pull request (`.github/workflows/ci.yml`).
 
 For line coverage of the module's code, run:
 

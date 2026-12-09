@@ -30,6 +30,7 @@ component accessors="true" {
 		variables.origin = arguments.origin;
 		variables.rpId = arguments.rpId;
 		variables.userHandle = "";
+		variables.flags = 69;
 		return this;
 	}
 
@@ -39,8 +40,7 @@ component accessors="true" {
 		variables.userHandle = arguments.options.user.id;
 		var data = bytesOf( [
 			sha256( charsetDecode( variables.rpId, "utf-8" ) ),
-			// user present and verified, attested credential data follows
-			[ 69 ],
+			[ variables.flags ],
 			int32( variables.counter ),
 			zeros( 16 ),
 			int16( len( id ) ),
@@ -97,6 +97,12 @@ component accessors="true" {
 
 	function setOrigin( required string origin ) {
 		variables.origin = arguments.origin;
+		return this;
+	}
+
+	/** The flags byte of registration answers (69; add 8 for backup eligible, 16 for backed up). */
+	function setFlags( required numeric flags ) {
+		variables.flags = arguments.flags;
 		return this;
 	}
 

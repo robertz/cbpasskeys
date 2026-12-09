@@ -106,6 +106,11 @@ component extends="testbox.system.BaseSpec" {
 			it( "refuses settings it can't honour", () => {
 				expect( () => party( { algorithms: [ -35 ] } ) ).toThrow( "Passkeys.Configuration" )
 				expect( () => party( { rpId: "" } ) ).toThrow( "Passkeys.Configuration" )
+				expect( () => party( { origins: [ "example.com" ] } ) ).toThrow( "Passkeys.Configuration" )
+				expect( () => party( { origins: [ "https://example.com/login" ] } ) ).toThrow( "Passkeys.Configuration" )
+				expect( () => party( { origins: "https://example.com,ftp://example.com" } ) ).toThrow( "Passkeys.Configuration" )
+				expect( () => party( { userVerification: "always" } ) ).toThrow( "Passkeys.Configuration" )
+				expect( () => party( { residentKey: "yes" } ) ).toThrow( "Passkeys.Configuration" )
 				expect( () => party().registrationOptions( { id: "", name: "x" }, {} ) ).toThrow( "Passkeys.Configuration" )
 			} )
 
@@ -144,6 +149,23 @@ component extends="testbox.system.BaseSpec" {
 				var other = party()
 				var fromCose = enrol( other, key, { id: "1", name: "alice" }, {}, [ "publicKey" ] )
 				expect( fromCose.publicKey ).toBe( fromSpki.publicKey )
+			} )
+
+			it( "reports whether a passkey can be, and is, backed up", () => {
+				var rp = party()
+				var synced = fake().setFlags( 93 )
+				var saved = enrol( rp, synced )
+				expect( saved.backupEligible ).toBeTrue()
+				expect( saved.backedUp ).toBeTrue()
+				var sessionData = {}
+				var result = rp.verify( sessionData, synced.get( rp.signInOptions( sessionData ), "webauthn.get", synced, 29 ) )
+				expect( result.backupEligible ).toBeTrue()
+				expect( result.backedUp ).toBeTrue()
+				var plain = enrol( rp, fake(), { id: "2", name: "bob" } )
+				expect( plain.backupEligible ).toBeFalse()
+				expect( plain.backedUp ).toBeFalse()
+				var stored = rp.getStore().findByCredentialId( saved.credentialId )
+				expect( stored ).notToHaveKey( "backupEligible" )
 			} )
 
 			it( "keeps the sign count and the time of last use", () => {
@@ -208,7 +230,11 @@ component extends="testbox.system.BaseSpec" {
 				var rp = party()
 				var key = fake()
 				enrol( rp, key )
-				expect( enrol( rp, key ).credentialId ).toBe( key.getCredentialId() )
+				var again = enrol( rp, key.setFlags( 93 ) )
+				expect( again.credentialId ).toBe( key.getCredentialId() )
+				expect( again.backupEligible ).toBeTrue()
+				expect( again.backedUp ).toBeTrue()
+				expect( rp.getStore().findByCredentialId( again.credentialId ) ).notToHaveKey( "backupEligible" )
 				expect( () => enrol( rp, key, { id: "2", name: "bob" } ) ).toThrow( "Passkeys.Invalid", "already in use" )
 			} )
 
@@ -262,6 +288,10 @@ component extends="testbox.system.BaseSpec" {
 				createObject( "java", "java.lang.System" ).arraycopy( data, javacast( "int", 0 ), trimmed, javacast( "int", 0 ), javacast( "int", 55 + idLength ) )
 				answer.authenticatorData = createObject( "java", "java.util.Base64" ).getUrlEncoder().withoutPadding().encodeToString( trimmed )
 				expect( () => rp.register( { id: "1", name: "alice" }, sessionData, answer ) ).toThrow( "Passkeys.Invalid", "without its key" )
+			} )
+
+			it( "refuses a passkey that says it's backed up but can't be", () => {
+				expect( () => enrol( party(), fake().setFlags( 85 ) ) ).toThrow( "Passkeys.Invalid", "doesn't add up" )
 			} )
 
 			it( "refuses a credential id over 1023 bytes", () => {
@@ -327,6 +357,10 @@ component extends="testbox.system.BaseSpec" {
 				refused( rp, sessionData, key.setOrigin( "http://localhost.evil.example" ).get( options ), "another site" )
 				options = rp.signInOptions( sessionData )
 				expect( rp.verify( sessionData, key.setOrigin( "https://localhost:8443" ).get( options ) ).userId ).toBe( "1" )
+			} )
+
+			it( "refuses a sign-in that says it's backed up but can't be", () => {
+				refused( rp, sessionData, key.get( rp.signInOptions( sessionData ), "webauthn.get", key, 21 ), "doesn't add up" )
 			} )
 
 			it( "refuses a registration answer offered as a sign-in", () => {

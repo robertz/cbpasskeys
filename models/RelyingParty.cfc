@@ -20,6 +20,8 @@ component accessors="true" {
 	};
 	variables.FLAG_USER_PRESENT = 1;
 	variables.FLAG_USER_VERIFIED = 4;
+	variables.FLAG_BACKUP_ELIGIBLE = 8;
+	variables.FLAG_BACKED_UP = 16;
 	variables.FLAG_ATTESTED = 64;
 	variables.MAX_CREDENTIAL_ID_BYTES = 1023;
 	variables.MAX_TRANSPORTS = 10;
@@ -56,7 +58,11 @@ component accessors="true" {
 		}
 		var origins = [];
 		for ( var o in merged.origins ) {
-			arrayAppend( origins, lCase( reReplace( trim( o ), "/+$", "" ) ) );
+			var origin = lCase( reReplace( trim( o ), "/+$", "" ) );
+			if ( !reFind( "^(https?://[^/?##\s]+|android:apk-key-hash:[a-z0-9_-]+)$", origin ) ) {
+				throw( type = "Passkeys.Configuration", message = "The origin '#origin#' isn't scheme://host[:port]" );
+			}
+			arrayAppend( origins, origin );
 		}
 		merged.origins = origins;
 		var algorithms = [];
@@ -68,6 +74,11 @@ component accessors="true" {
 			arrayAppend( algorithms, alg );
 		}
 		merged.algorithms = algorithms;
+		for ( var setting in [ "userVerification", "residentKey" ] ) {
+			if ( !isSimpleValue( merged[ setting ] ) || !listFind( "required,preferred,discouraged", merged[ setting ] ) ) {
+				throw( type = "Passkeys.Configuration", message = "#setting# must be required, preferred or discouraged" );
+			}
+		}
 		variables.random = createObject( "java", "java.security.SecureRandom" ).init();
 		variables.urlEncoder = createObject( "java", "java.util.Base64" ).getUrlEncoder().withoutPadding();
 		variables.urlDecoder = createObject( "java", "java.util.Base64" ).getUrlDecoder();
@@ -114,7 +125,8 @@ component accessors="true" {
 	}
 
 	/**
-	 * Checks the browser's answer and saves the new passkey; returns its credential struct.
+	 * Checks the browser's answer and saves the new passkey; returns its credential struct
+	 * with backupEligible and backedUp added (they aren't stored).
 	 * answer: { id, clientDataJSON, attestationObject?, authenticatorData?, publicKey?,
 	 * publicKeyAlgorithm?, transports?: [], name? }, binary fields base64url. It needs
 	 * attestationObject, or authenticatorData with publicKey and publicKeyAlgorithm.
@@ -179,7 +191,7 @@ component accessors="true" {
 			if ( compare( toString( found.userId ), userId ) != 0 ) {
 				invalid( "That passkey is already in use" );
 			}
-			return found;
+			return withBackupFlags( found, buffer );
 		}
 		if ( variables.settings.maxPerUser > 0 && arrayLen( variables.store.listForUser( userId ) ) >= variables.settings.maxPerUser ) {
 			invalid( "That's as many passkeys as an account can have. Remove one first." );
@@ -205,7 +217,7 @@ component accessors="true" {
 			createdAt    : now()
 		};
 		variables.store.add( credential );
-		return credential;
+		return withBackupFlags( credential, buffer );
 	}
 
 	/**
@@ -231,7 +243,8 @@ component accessors="true" {
 
 	/**
 	 * Checks a sign-in answer: { id, clientDataJSON, authenticatorData, signature, userHandle? }
-	 * (base64url). Returns { userId, credentialId, userVerified, signCount, credential }.
+	 * (base64url). Returns { userId, credentialId, userVerified, backupEligible, backedUp,
+	 * signCount, credential }.
 	 * When the options were made for a userId, the passkey must be theirs.
 	 * Throws Passkeys.Invalid for anything that doesn't check out.
 	 */
@@ -293,9 +306,11 @@ component accessors="true" {
 		return {
 			userId       : userId,
 			credentialId : credential.credentialId,
-			userVerified : bitAnd( buffer.get( javacast( "int", 32 ) ), variables.FLAG_USER_VERIFIED ) > 0,
-			signCount    : counter,
-			credential   : credential
+			userVerified   : bitAnd( buffer.get( javacast( "int", 32 ) ), variables.FLAG_USER_VERIFIED ) > 0,
+			backupEligible : bitAnd( buffer.get( javacast( "int", 32 ) ), variables.FLAG_BACKUP_ELIGIBLE ) > 0,
+			backedUp       : bitAnd( buffer.get( javacast( "int", 32 ) ), variables.FLAG_BACKED_UP ) > 0,
+			signCount      : counter,
+			credential     : credential
 		};
 	}
 
@@ -423,7 +438,18 @@ component accessors="true" {
 		if ( variables.settings.userVerification == "required" && !bitAnd( flags, variables.FLAG_USER_VERIFIED ) ) {
 			invalid( "The authenticator didn't confirm it was you" );
 		}
+		if ( bitAnd( flags, variables.FLAG_BACKED_UP ) && !bitAnd( flags, variables.FLAG_BACKUP_ELIGIBLE ) ) {
+			invalid( "The authenticator's answer doesn't add up" );
+		}
 		return buffer;
+	}
+
+	private struct function withBackupFlags( required struct credential, required buffer ) {
+		var flags = arguments.buffer.get( javacast( "int", 32 ) );
+		var result = duplicate( arguments.credential );
+		result.backupEligible = bitAnd( flags, variables.FLAG_BACKUP_ELIGIBLE ) > 0;
+		result.backedUp = bitAnd( flags, variables.FLAG_BACKED_UP ) > 0;
+		return result;
 	}
 
 	/** The authenticator's 32-bit unsigned sign counter. */
