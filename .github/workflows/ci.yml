@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  specs:
+    name: Specs / ${{ matrix.engine }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [ "lucee@6", "adobe@2023" ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up CommandBox
+        uses: Ortus-Solutions/setup-commandbox@v2.0.1
+        with:
+          version: 6.3.1
+
+      - name: Cache ColdBox, TestBox and the engine
+        uses: actions/cache@v4
+        with:
+          path: |
+            test-harness/coldbox
+            test-harness/testbox
+            test-harness/lib
+            ~/.CommandBox/artifacts
+          key: ${{ runner.os }}-${{ matrix.engine }}-${{ hashFiles('test-harness/box.json', 'scripts/fetch-derby.sh') }}
+
+      - name: Run specs
+        run: bash scripts/test.sh ${{ matrix.engine }}
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: specs-${{ matrix.engine }}
+          path: /tmp/cbpasskeys-*.txt
+          if-no-files-found: ignore
